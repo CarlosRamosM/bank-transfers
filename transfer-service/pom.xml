@@ -9,7 +9,7 @@
 		<relativePath/> <!-- lookup parent from repository -->
 	</parent>
 	<groupId>dev.carlosramosm.mybank</groupId>
-	<artifactId>resource-server</artifactId>
+	<artifactId>transfer-service</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
 	<name/>
 	<description/>
