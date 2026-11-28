@@ -1,0 +1,30 @@
+{
+  "info": {
+    "name": "bank-transfers",
+    "description": null,
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Frankfurter-Exchange-Rate",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "",
+        "url": {
+          "raw": "https://api.frankfurter.dev/",
+          "protocol": "https",
+          "host": [
+            "api",
+            "frankfurter",
+            "dev/"
+          ],
+          "path": [],
+          "query": [],
+          "variable": []
+        }
+      }
+    }
+  ],
+  "variable": []
+}
