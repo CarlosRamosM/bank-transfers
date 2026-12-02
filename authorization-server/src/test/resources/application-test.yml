@@ -1,0 +1,30 @@
+spring:
+  main:
+    log-startup-info: false
+    banner-mode: "off"
+  datasource:
+    url: jdbc:h2:mem:auth-test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+    defer-datasource-initialization: true
+    show-sql: false
+  sql:
+    init:
+      mode: always
+  h2:
+    console:
+      enabled: false
+
+security:
+  secret: test-only-secret-key-must-be-at-least-32-bytes-long
+  expiration: 3600s
+  secret-key: 0123456789abcdef0123456789abcdef
+
+logging:
+  level:
+    root: WARN
