@@ -1,7 +1,6 @@
 package dev.carlosramosm.mybank.authorization.integration;
 
 import com.jayway.jsonpath.JsonPath;
-import dev.carlosramosm.mybank.authorization.exception.AuthFailedException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,7 +12,6 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultHandlers.print;
@@ -59,27 +57,32 @@ class AuthorizationServerApplicationTests {
     }
 
     @Test
-    @DisplayName("login user not found throws AuthFailedException")
-    void login_userNotFound_throwsAuthFailedException() {
-        assertThatThrownBy(() -> mockMvc.perform(post(LOGIN_URL)
+    @DisplayName("login user not found return unauthorized with generic error")
+    void login_userNotFound_returnUnauthorized() throws Exception {
+        mockMvc.perform(post(LOGIN_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"username": "unknown", "password": "password"}
-                    """)))
-            .hasRootCauseInstanceOf(AuthFailedException.class)
-            .hasRootCauseMessage("User not found");
+                    """))
+            .andExpect(status().isUnauthorized())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.status").value("ERROR"))
+            .andExpect(jsonPath("$.errors[0]").value("invalid credentials"))
+            .andExpect(jsonPath("$.token").doesNotExist());
     }
 
     @Test
-    @DisplayName("login wrong password throws AuthFailedException")
-    void login_wrongPassword_throwsAuthFailedException() {
-        assertThatThrownBy(() -> mockMvc.perform(post(LOGIN_URL)
+    @DisplayName("login wrong password return unauthorized with the same generic error")
+    void login_wrongPassword_returnUnauthorized() throws Exception {
+        mockMvc.perform(post(LOGIN_URL)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                     {"username": "admin", "password": "wrongPwd"}
-                    """)))
-            .hasRootCauseInstanceOf(AuthFailedException.class)
-            .hasRootCauseMessage("User or password are invalid");
+                    """))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.status").value("ERROR"))
+            .andExpect(jsonPath("$.errors[0]").value("invalid credentials"))
+            .andExpect(jsonPath("$.token").doesNotExist());
     }
 
     @Test

@@ -17,6 +17,10 @@ spring:
 server:
   port: 8080
 
+security:
+  secret: ${JWT_SECRET}
+  expiration: ${JWT_EXPIRATION:3600s}
+
 management:
   endpoints:
     web:
