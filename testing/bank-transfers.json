@@ -1,30 +1,1333 @@
 {
   "info": {
     "name": "bank-transfers",
-    "description": null,
+    "description": "Pruebas de punta a punta de Bank Transfers (authorization-server + transfer-service). Compatible con Postman y Bruno (importación y CLI). Ver testing/README.md.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
-      "name": "Frankfurter-Exchange-Rate",
-      "request": {
-        "method": "GET",
-        "header": [],
-        "description": "",
-        "url": {
-          "raw": "https://api.frankfurter.dev/",
-          "protocol": "https",
-          "host": [
-            "api",
-            "frankfurter",
-            "dev/"
-          ],
-          "path": [],
-          "query": [],
-          "variable": []
+      "name": "01 Auth",
+      "description": "Obtiene el JWT del authorization-server y lo guarda en la variable de colección `token`. Credenciales inválidas → 401 con un error genérico.",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Returns a bearer token\", function () {",
+                  "    pm.expect(body.token).to.be.a(\"string\");",
+                  "    pm.expect(body.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(body.expiresIn).to.be.above(0);",
+                  "});",
+                  "pm.collectionVariables.set(\"token\", body.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with wrong password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"wrongPwd\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(401);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Generic error without token\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.errors).to.eql([\"invalid credentials\"]);",
+                  "    pm.expect(body).to.not.have.property(\"token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with unknown user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{authUrl}}/auth/login",
+              "host": [
+                "{{authUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"unknown\",\n  \"password\": \"password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(401);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Generic error without token\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.errors).to.eql([\"invalid credentials\"]);",
+                  "    pm.expect(body).to.not.have.property(\"token\");",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
-      }
+      ]
+    },
+    {
+      "name": "02 Challenge examples",
+      "description": "Reproduce los ejemplos de CHALLENGE.md sobre los datos precargados. Ejecutar en orden con los datos iniciales (reiniciar el transfer-service para restaurarlos).",
+      "item": [
+        {
+          "name": "Account balance (12345600)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/accounts",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"12345600\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Balance response\", function () {",
+                  "    pm.expect(body.status).to.eql(\"OK\");",
+                  "    pm.expect(body.errors).to.eql([]);",
+                  "    pm.expect(body.account_balance).to.eql(70000);",
+                  "});",
+                  "pm.collectionVariables.set(\"originBalance\", body.account_balance);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Account balance (12345601)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/accounts",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"12345601\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Balance response\", function () {",
+                  "    pm.expect(body.status).to.eql(\"OK\");",
+                  "    pm.expect(body.account_balance).to.eql(500);",
+                  "});",
+                  "pm.collectionVariables.set(\"destinationBalance\", body.account_balance);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Example 2 - insufficient-funds",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 1000,\n  \"currency\": \"USD\",\n  \"origin_account\": \"12345601\",\n  \"destination_account\": \"12345600\",\n  \"description\": \"hi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"insufficient-funds\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Example 3 - limit_exceeded",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 10,\n  \"currency\": \"USD\",\n  \"origin_account\": \"12345603\",\n  \"destination_account\": \"12345604\",\n  \"description\": \"hi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"limit_exceeded\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Example 1 - successful transfer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 5000,\n  \"currency\": \"USD\",\n  \"origin_account\": \"12345600\",\n  \"destination_account\": \"12345601\",\n  \"description\": \"Loan Pay\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Transfer response\", function () {",
+                  "    pm.expect(body.status).to.eql(\"OK\");",
+                  "    pm.expect(body.errors).to.eql([]);",
+                  "    pm.expect(body.tax_collected).to.eql(25);",
+                  "    pm.expect(body.CAD).to.be.a(\"number\");",
+                  "    pm.expect(body.CAD).to.be.above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Origin balance after transfer (12345600)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/accounts",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"12345600\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var expected = Number(pm.collectionVariables.get(\"originBalance\")) - 5000 - 25;",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Origin debited with amount plus tax\", function () {",
+                  "    pm.expect(body.account_balance.toFixed(2)).to.eql(expected.toFixed(2));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Destination balance after transfer (12345601)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/accounts",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"12345601\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "var expected = Number(pm.collectionVariables.get(\"destinationBalance\")) + 5000;",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Destination credited with amount\", function () {",
+                  "    pm.expect(body.account_balance.toFixed(2)).to.eql(expected.toFixed(2));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Transfer up to 100 USD with original_account alias",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 50,\n  \"currency\": \"USD\",\n  \"original_account\": \"12345601\",\n  \"destination_account\": \"12345604\",\n  \"description\": \"Alias and low tax\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"0.2% tax applied\", function () {",
+                  "    pm.expect(body.status).to.eql(\"OK\");",
+                  "    pm.expect(body.tax_collected).to.eql(0.1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Validation errors",
+      "description": "Errores de validación y de reglas que no modifican ninguna cuenta.",
+      "item": [
+        {
+          "name": "Missing required fields",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 10,\n  \"currency\": \"USD\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"error.origin.account.missing\");",
+                  "    pm.expect(body.errors).to.include(\"error.destination.account.missing\");",
+                  "    pm.expect(body.errors).to.include(\"error.description.missing\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unsupported currency",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 10,\n  \"currency\": \"EUR\",\n  \"origin_account\": \"12345600\",\n  \"destination_account\": \"12345601\",\n  \"description\": \"EUR transfer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"error.currency.invalid\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Amount with more than two decimals",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 10.005,\n  \"currency\": \"USD\",\n  \"origin_account\": \"12345600\",\n  \"destination_account\": \"12345601\",\n  \"description\": \"Too many decimals\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"error.amount.invalid.format\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Non positive amount",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 0,\n  \"currency\": \"USD\",\n  \"origin_account\": \"12345600\",\n  \"destination_account\": \"12345601\",\n  \"description\": \"Zero\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"error.amount.must.be.greater.than.zero\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Same origin and destination",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 10,\n  \"currency\": \"USD\",\n  \"origin_account\": \"12345600\",\n  \"destination_account\": \"12345600\",\n  \"description\": \"Self transfer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"origin and destination accounts must be different\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown destination account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 10,\n  \"currency\": \"USD\",\n  \"origin_account\": \"12345600\",\n  \"destination_account\": \"99999999\",\n  \"description\": \"Unknown\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"account not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown account balance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/accounts",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"99999999\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"account not found\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Blank account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/accounts",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"error.account.missing\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Malformed JSON body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/transfers",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "transfers"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 10,",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(400);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Error response format\", function () {",
+                  "    pm.expect(body.status).to.eql(\"ERROR\");",
+                  "    pm.expect(body.tax_collected).to.eql(0);",
+                  "    pm.expect(body).to.not.have.property(\"CAD\");",
+                  "});",
+                  "",
+                  "pm.test(\"Expected error codes\", function () {",
+                  "    pm.expect(body.errors).to.include(\"malformed request body\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Security",
+      "description": "El transfer-service rechaza peticiones sin un JWT válido.",
+      "item": [
+        {
+          "name": "Balance without token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/accounts",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"12345600\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Balance with invalid token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{transferUrl}}/api/v1/accounts",
+              "host": [
+                "{{transferUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "accounts"
+              ]
+            },
+            "description": "",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"12345600\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "invalid.jwt.token",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 401\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(401);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 External",
+      "description": "Consulta directa a la API pública de tipo de cambio que usa el transfer-service.",
+      "item": [
+        {
+          "name": "Frankfurter USD to CAD rate",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{exchangeUrl}}/v2/rates?base=USD&quotes=CAD",
+              "host": [
+                "{{exchangeUrl}}"
+              ],
+              "path": [
+                "v2",
+                "rates"
+              ],
+              "query": [
+                {
+                  "key": "base",
+                  "value": "USD"
+                },
+                {
+                  "key": "quotes",
+                  "value": "CAD"
+                }
+              ]
+            },
+            "description": "",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", function () {",
+                  "    pm.expect(pm.response.code).to.eql(200);",
+                  "});",
+                  "var body = pm.response.json();",
+                  "pm.test(\"Returns the USD to CAD rate\", function () {",
+                  "    pm.expect(body[0].base).to.eql(\"USD\");",
+                  "    pm.expect(body[0].quote).to.eql(\"CAD\");",
+                  "    pm.expect(body[0].rate).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
-  "variable": []
+  "variable": [
+    {
+      "key": "authUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "transferUrl",
+      "value": "http://localhost:8081",
+      "type": "string"
+    },
+    {
+      "key": "exchangeUrl",
+      "value": "https://api.frankfurter.dev",
+      "type": "string"
+    },
+    {
+      "key": "username",
+      "value": "admin",
+      "type": "string"
+    },
+    {
+      "key": "password",
+      "value": "Admin123$",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "originBalance",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "destinationBalance",
+      "value": "",
+      "type": "string"
+    }
+  ]
 }

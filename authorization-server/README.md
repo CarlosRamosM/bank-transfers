@@ -68,6 +68,7 @@ flowchart LR
 | `JwtTokenProvider` | Construye los claims (`iss`, `sub`, `iat`, `exp`) y firma el JWT. |
 | `CredentialRepository` | Repositorio JPA de `CredentialEntity` (`findByUsername`). |
 | `AuthFailedException` | Excepción de dominio para credenciales inválidas. |
+| `GlobalExceptionHandler` | Traduce `AuthFailedException` a `401` con un error genérico (`ErrorResponse`). |
 
 ---
 
@@ -103,11 +104,13 @@ authorization-server/
 │   │   ├── model/CredentialEntity.java  # Tabla user_credentials
 │   │   └── repository/CredentialRepository.java
 │   ├── dto/
+│   │   ├── ErrorResponse.java
 │   │   ├── LoginRequest.java
 │   │   ├── LoginResponse.java
 │   │   └── security/Credential.java
 │   ├── exception/
-│   │   └── AuthFailedException.java
+│   │   ├── AuthFailedException.java
+│   │   └── GlobalExceptionHandler.java     # AuthFailedException → 401
 │   └── service/
 │       ├── AuthenticationService.java
 │       └── security/BCryptPasswordHasher.java
@@ -180,8 +183,17 @@ Content-Type: application/json
 | `username` / `password` vacíos o ausentes | `400 Bad Request` |
 | JSON mal formado | `400 Bad Request` |
 | Método distinto de `POST` | `405 Method Not Allowed` |
-| Usuario inexistente | `AuthFailedException("User not found")` |
-| Contraseña incorrecta | `AuthFailedException("User or password are invalid")` |
+| Usuario inexistente | `401 Unauthorized` |
+| Contraseña incorrecta | `401 Unauthorized` |
+
+Ambos casos devuelven la misma respuesta, para no revelar qué usuarios existen. El motivo concreto (`User not found` / `User or password are invalid`) solo se registra en el log en nivel `DEBUG`.
+
+```json
+{
+  "status": "ERROR",
+  "errors": ["invalid credentials"]
+}
+```
 
 **cURL**
 
@@ -255,20 +267,21 @@ sequenceDiagram
     participant AS as AuthenticationService
     participant R as CredentialRepository
     participant H as BCryptPasswordHasher
+    participant GEH as GlobalExceptionHandler
 
     C->>AC: POST /auth/login
     AC->>AS: authenticate(username, password)
     AS->>R: findByUsername(username)
     alt Usuario no existe
         R-->>AS: Optional.empty()
-        AS-->>AC: throw AuthFailedException("User not found")
+        AS-->>GEH: AuthFailedException("User not found")
     else Usuario existe
         R-->>AS: Optional[CredentialEntity]
         AS->>H: matches(rawPassword, hashedPassword)
         H-->>AS: false
-        AS-->>AC: throw AuthFailedException("User or password are invalid")
+        AS-->>GEH: AuthFailedException("User or password are invalid")
     end
-    AC-->>C: Error de autenticación
+    GEH-->>C: 401 {status: ERROR, errors: ["invalid credentials"]}
 ```
 
 ### 4. Petición inválida (validación / JSON mal formado)
@@ -322,8 +335,8 @@ sequenceDiagram
 
 | Perfil | Archivo | Uso |
 |---|---|---|
-| _base_ | `application.yaml` | Datasource H2, JPA, puerto `8080`, perfil activo por defecto `dev`. |
-| `dev` | `application-dev.yml` | Consola H2, SQL en logs, `DEBUG` de Spring Security, secretos por defecto. |
+| _base_ | `application.yaml` | Datasource H2, JPA, puerto `8080`, `security.secret` (desde `JWT_SECRET`) y `security.expiration`. Perfil activo por defecto: `dev`. |
+| `dev` | `application-dev.yml` | Consola H2, SQL en logs, `DEBUG` de Spring Security y valores por defecto de los secretos. |
 | `test` | `src/test/resources/application-test.yml` | H2 aislada (`auth-test`), secreto de pruebas, logs en `WARN`. |
 
 ### Variables de entorno
@@ -331,10 +344,9 @@ sequenceDiagram
 | Variable | Propiedad | Default (dev) | Descripción |
 |---|---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `spring.profiles.active` | `dev` | Perfil activo. |
-| `JWT_SECRET` | `security.secret` | `dev-only-change-me-...` | Clave HMAC para firmar/verificar JWT (**mínimo 32 bytes**). |
+| `JWT_SECRET` | `security.secret` | `dev-only-change-me-...` (solo en `dev`) | Clave HMAC para firmar/verificar JWT (**mínimo 32 bytes**). Obligatoria fuera de `dev`. |
+| `JWT_EXPIRATION` | `security.expiration` | `3600s` | Vigencia del token. |
 | `AES_SECRET_KEY` | `security.secret-key` | `0123456789abcdef...` | Clave AES reservada. |
-
-La expiración del token se define con `security.expiration` (por defecto `3600s`).
 
 ### Usuario de pruebas
 
@@ -382,7 +394,7 @@ Consola H2 (perfil `dev`): <http://localhost:8080/h2-console>
 |---|---|---|
 | Unitaria | `AuthenticationServiceTest` | Login exitoso, usuario inexistente, contraseña incorrecta. |
 | Unitaria | `BCryptPasswordHasherTest` | Delegación de `matches` al `PasswordEncoder` (true / false). |
-| Integración | `AuthorizationServerApplicationTests` | Contexto completo + MockMvc: login exitoso con validación de claims JWT, errores de autenticación, validación `400`, JSON mal formado, `405`, acceso protegido con y sin token. |
+| Integración | `AuthorizationServerApplicationTests` | Contexto completo + MockMvc: login exitoso con validación de claims JWT, `401` con error genérico ante credenciales inválidas, validación `400`, JSON mal formado, `405`, acceso protegido con y sin token. |
 
 ```mermaid
 flowchart LR

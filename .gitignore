@@ -34,3 +34,6 @@ build/
 # OS files
 .DS_Store
 Thumbs.db
+
+### Bruno (generated from testing/bank-transfers.json) ###
+testing/.bruno/
