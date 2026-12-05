@@ -1,7 +1,39 @@
 spring:
   application:
     name: transfer-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:dev}
+  datasource:
+    url: jdbc:h2:mem:transfers;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;LOCK_TIMEOUT=10000
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    database: h2
+    hibernate:
+      naming:
+        physical-strategy: org.hibernate.boot.model.naming.PhysicalNamingStrategyStandardImpl
+      ddl-auto: none
+    open-in-view: false
+  flyway:
+    enabled: true
+    clean-disabled: true
+    locations: classpath:db/migration
+  http:
+    serviceclient:
+      exchange:
+        base-url: ${EXCHANGE_RATE_API_URL:https://api.frankfurter.dev}
+        read-timeout: 5s
+
+transfer:
+  currencies:
+    - USD
 
 server:
   port: 8081
 
+security:
+  secret: ${JWT_SECRET}
+  issuer: transfers-auth-service
+  clock-skew: 5s

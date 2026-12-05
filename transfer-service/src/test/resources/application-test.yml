@@ -1,0 +1,23 @@
+spring:
+  main:
+    log-startup-info: false
+    banner-mode: "off"
+  datasource:
+    url: jdbc:h2:mem:transfers-test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;LOCK_TIMEOUT=10000
+  h2:
+    console:
+      enabled: false
+  http:
+    serviceclient:
+      exchange:
+        base-url: http://exchange-api.test
+        read-timeout: 2s
+
+security:
+  secret: test-only-secret-key-must-be-at-least-32-bytes-long
+  issuer: transfers-auth-service
+  clock-skew: 5s
+
+logging:
+  level:
+    root: WARN
